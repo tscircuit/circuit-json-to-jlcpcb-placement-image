@@ -1,0 +1,28 @@
+{
+  "name": "circuit-json-to-jlcpcb-placement-image",
+  "version": "0.1.0",
+  "description": "Render placement review PNGs from Circuit JSON",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "placement-image": "cli.js"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "cli.js",
+    "orientation.js"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test.js",
+    "examples": "node examples/generate.js"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "dejavu-fonts-ttf": "2.37.3"
+  }
+}
