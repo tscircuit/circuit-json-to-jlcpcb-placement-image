@@ -6,6 +6,8 @@ export interface PlacementOptions {
   region?: Bounds
   padding?: number
   width?: number
+  /** Design reference to factory reference on the selected side. */
+  aliases?: Record<string, string>
   polarity?: Record<string, { plus: number; minus: number }>
   background?: { png: import("node:buffer").Buffer; bounds: Bounds; side: Side }
 }

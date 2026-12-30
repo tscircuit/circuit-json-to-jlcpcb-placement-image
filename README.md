@@ -48,9 +48,19 @@ An explicit region keeps its requested bounds plus padding. A component can appe
 
 For example, `--refs D1 --region=-6.2,2.8,-5.8,3.2 --padding 0` on the sample board selects D1 but excludes both pads. Remove `--region` to frame the footprint automatically or increase `--padding` to include nearby landmarks.
 
+## Factory labels
+
+Use an optional JSON object mapping design references to factory references. For example, save `{"D1":"D11","U1":"U11"}` in `aliases.json` and run
+
+```sh
+node cli.js examples/board.json labels.png --aliases aliases.json --refs D11,U11
+```
+
+The API equivalent is `{ aliases: { D1: "D11", U1: "U11" }, refs: ["D11", "U11"] }`. A mapped name replaces its design name in selection, labels, warnings and returned references. Unmapped names stay unchanged. Orientation and `polarity` keys always use the **design** reference. Aliases are case sensitive. Each source must identify exactly one placed part on the selected side before cropping. Duplicate targets and targets matching another design name are rejected. Verify the mapping against your placement list before use.
+
 ## Orientation evidence
 
-The renderer joins SMT pads and plated holes to PCB ports and source ports. Final pad positions already include placement transforms. It reads anode/cathode, A/K on diodes, and explicit positive/negative hints. Generic chips with more than two pads and U references use unique numeric pin 1. Check generic chip classifications against your parts list.
+The renderer joins SMT pads and plated holes to PCB ports and source ports. Final pad positions already include placement transforms. It reads anode/cathode, A/K on diodes, and explicit positive/negative hints. Generic chips with more than two pads use unique numeric pin 1, including D-prefixed protection arrays. Missing or ambiguous pin 1 generates a warning and no marker. U references also use pin 1. Check generic chip classifications against your parts list.
 
 For opaque numbered parts, supply a verified reference-to-pin mapping with `polarity` or `--polarity pins.json`. For example, when D1 pin 2 is the anode and pin 1 is the cathode, use
 

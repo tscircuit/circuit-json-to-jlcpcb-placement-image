@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { renderPlacementImage } from "./index.js"
 const usage =
-  "placement-image board.json out.png [--refs D1,U1] [--side top|bottom] [--region=xmin,ymin,xmax,ymax] [--padding mm] [--width pixels] [--polarity pins.json] [--background render.png --bounds=xmin,ymin,xmax,ymax]"
+  "placement-image board.json out.png [--refs D1,U1] [--side top|bottom] [--region=xmin,ymin,xmax,ymax] [--padding mm] [--width pixels] [--aliases aliases.json] [--polarity pins.json] [--background render.png --bounds=xmin,ymin,xmax,ymax]"
 const json = (path) => JSON.parse(readFileSync(path, "utf8"))
 try {
   const string = { type: "string" }
@@ -15,6 +15,7 @@ try {
       padding: string,
       width: string,
       side: string,
+      aliases: string,
       polarity: string,
       background: string,
       bounds: string,
@@ -34,6 +35,7 @@ try {
     region: v.region?.split(",").map(Number),
     width: v.width === undefined ? undefined : Number(v.width),
     padding: v.padding === undefined ? undefined : Number(v.padding),
+    aliases: v.aliases ? json(v.aliases) : {},
     polarity: v.polarity ? json(v.polarity) : {},
     background: v.background
       ? {

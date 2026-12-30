@@ -56,14 +56,18 @@ export function getParts(elements, side) {
 }
 
 export function resolve(part, override) {
-  const { pads, kind, ref } = part
+  const { pads, kind, designRef: ref = part.ref } = part
   const one = (predicate) => {
     const matches = pads.filter(predicate)
     return matches.length === 1 ? matches[0] : undefined
   }
   const pin = (n) => (Number.isInteger(n) ? one((p) => p.pin === n) : undefined)
   const role = (names) => one((p) => p.hints.some((h) => names.includes(h)))
-  const diode = ["simple_diode", "simple_led"].includes(kind) || /^D/i.test(ref)
+  // A D reference can also designate a multi-terminal protection IC.
+  const multiPadChip = kind === "simple_chip" && pads.length > 2
+  const diode =
+    !multiPadChip &&
+    (["simple_diode", "simple_led"].includes(kind) || /^D/i.test(ref))
   const cap = kind === "simple_capacitor" || /^C\d/i.test(ref)
   const plus = role([
     "+",
@@ -103,7 +107,7 @@ export function resolve(part, override) {
       ],
     }
   }
-  if (/^U/i.test(ref) || (kind === "simple_chip" && pads.length > 2)) {
+  if (/^U/i.test(ref) || multiPadChip) {
     const first = pin(1)
     return first
       ? { marks: [{ symbol: "1", pad: first }] }

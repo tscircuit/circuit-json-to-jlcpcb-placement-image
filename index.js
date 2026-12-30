@@ -23,6 +23,32 @@ function valid(b) {
     throw Error("Expected [xmin,ymin,xmax,ymax] in mm")
   return b
 }
+// Resolve aliases before region filtering so a crop cannot mask a collision.
+function applyAliases(parts, aliases) {
+  if (!aliases || typeof aliases !== "object" || Array.isArray(aliases))
+    throw Error(
+      "Expected aliases to map design references to factory references",
+    )
+  const counts = new Map()
+  for (const { ref } of parts) counts.set(ref, (counts.get(ref) ?? 0) + 1)
+  const targets = new Set()
+  for (const [source, target] of Object.entries(aliases)) {
+    if (!counts.has(source)) throw Error("Unknown design reference: " + source)
+    if (counts.get(source) !== 1)
+      throw Error("Ambiguous design reference: " + source)
+    if (typeof target !== "string" || !target || /[\s,]/.test(target))
+      throw Error("Invalid factory reference for " + source)
+    if (targets.has(target) || (source !== target && counts.has(target)))
+      throw Error("Factory reference collision: " + target)
+    targets.add(target)
+  }
+  return parts.map((part) => ({
+    ...part,
+    designRef: part.ref,
+    ref: Object.hasOwn(aliases, part.ref) ? aliases[part.ref] : part.ref,
+  }))
+}
+
 export function renderPlacementImage(elements, options = {}) {
   const {
     side = "top",
@@ -31,6 +57,7 @@ export function renderPlacementImage(elements, options = {}) {
     padding = 3,
     width = 1600,
     polarity = {},
+    aliases = {},
     background,
   } = options
   if (
@@ -46,7 +73,7 @@ export function renderPlacementImage(elements, options = {}) {
     throw Error("Expected nonempty refs array")
   const board = elements.find((e) => e.type === "pcb_board")
   if (!board) throw Error("Missing pcb_board")
-  const parts = getParts(elements, side)
+  const parts = applyAliases(getParts(elements, side), aliases)
   if (region) valid(region)
   const selected = parts.filter(
     ({ ref, center: { x, y } }) =>
@@ -192,7 +219,7 @@ export function renderPlacementImage(elements, options = {}) {
       h = p.height * scale
     const { marks = [], warning } = resolve(
       p,
-      Object.hasOwn(polarity, p.ref) ? polarity[p.ref] : undefined,
+      Object.hasOwn(polarity, p.designRef) ? polarity[p.designRef] : undefined,
     )
     if (warning) warnings.push(p.ref + ": " + warning)
     const points = marks.map((m) => project(m.pad))

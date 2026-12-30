@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync, mkdtempSync, rmSync } from "node:fs"
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { execFileSync, spawnSync } from "node:child_process"
@@ -171,5 +171,99 @@ test("bottom pin 1 on the top crop edge is omitted", () => {
   assert.deepEqual(markers, [])
   assert.ok(
     warnings.some((w) => w.includes("U2: 1 marker omitted (clipped by crop)")),
+  )
+})
+
+// Reuse the six-pad synthetic footprint as a D-prefixed protection array.
+const protectionBoard = board.map((e) =>
+  e.type === "source_component" && e.name === "U1" ? { ...e, name: "D3" } : e,
+)
+
+test("multi-pad D chip selects pin 1 and displays its factory label", (t) => {
+  const aliases = { D3: "D31" }
+  const options = { aliases, refs: ["D31"], width: 960 }
+  const result = render(protectionBoard, options)
+  assert.deepEqual(result.refs, ["D31"])
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(
+    result.markers.map((m) => [m.ref, m.symbol, m.pin, m.x, m.y]),
+    [["D31", "1", 1, 2.5, -0.5]],
+  )
+  const original = render(protectionBoard, { refs: ["D3"], width: 960 })
+  assert.equal(original.markers[0].symbol, "1")
+  assert.ok(!result.png.equals(original.png))
+  const dir = mkdtempSync(join(tmpdir(), "placement-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const input = join(dir, "array.json"),
+    map = join(dir, "aliases.json"),
+    out = join(dir, "array.png")
+  writeFileSync(input, JSON.stringify(protectionBoard))
+  writeFileSync(map, JSON.stringify(aliases))
+  execFileSync(process.execPath, [
+    "cli.js",
+    input,
+    out,
+    "--aliases",
+    map,
+    "--refs",
+    "D31",
+    "--width",
+    "960",
+  ])
+  assert.deepEqual(readFileSync(out), result.png)
+})
+
+test("missing or duplicated pin 1 on a D chip yields no badge", () => {
+  const first = protectionBoard.find(
+    (e) => e.type === "pcb_smtpad" && e.pcb_component_id === "pcb_component_U1",
+  )
+  assert.ok(first)
+  for (const data of [
+    protectionBoard.filter((e) => e !== first),
+    [
+      ...protectionBoard,
+      { ...first, pcb_smtpad_id: "pcb_smtpad_duplicate", x: 3 },
+    ],
+  ]) {
+    const result = render(data, { aliases: { D3: "D31" }, refs: ["D31"] })
+    assert.deepEqual(result.warnings, ["D31: unresolved pin 1"])
+    assert.deepEqual(result.markers, [])
+  }
+})
+
+test("alias validation runs before selection and rejects unknown or conflicting names", () => {
+  for (const [aliases, error] of [
+    [{ X9: "D31" }, /Unknown design/],
+    [{ D1: "D31", D2: "D31" }, /collision/],
+    [{ D1: "D2" }, /collision/],
+    [{ D1: "" }, /Invalid factory/],
+  ]) {
+    assert.throws(() => render(board, { aliases, refs: ["C1"] }), error)
+  }
+  const duplicate = board.map((e) =>
+    e.name === "D2" ? { ...e, name: "D1" } : e,
+  )
+  assert.throws(
+    () => render(duplicate, { aliases: { D1: "D31" } }),
+    /Ambiguous design/,
+  )
+  assert.throws(
+    () => render(board, { aliases: { D1: "D31" }, refs: ["D1"] }),
+    /No matching/,
+  )
+})
+
+test("factory aliases do not change design-side polarity overrides", () => {
+  const { markers } = render(board, {
+    aliases: { D1: "U99" },
+    refs: ["U99"],
+    polarity: { D1: { plus: 1, minus: 2 } },
+  })
+  assert.deepEqual(
+    markers.map((m) => [m.ref, m.symbol, m.pin]),
+    [
+      ["U99", "+", 1],
+      ["U99", "−", 2],
+    ],
   )
 })
