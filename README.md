@@ -42,6 +42,12 @@ console.log(markers, warnings)
 - `region` uses `[xmin, ymin, xmax, ymax]`. It selects component centers before adding context padding (3 mm by default). With only `refs`, the crop fits the selected footprints. References are case sensitive and match every instance. Requested references missing from the selection raise an error.
 - Output width defaults to 1600 pixels. Markers include the component ID, pad coordinates in mm and projected pixel coordinates `cx, cy`. Inspect warnings on dense layouts or tight crops. The CLI prints them on stderr. Use smaller regions if labels are omitted.
 
+### Tight crops
+
+An explicit region keeps its requested bounds plus padding. A component can appear in `refs` even if its pads lie outside the crop. The renderer omits each badge that cannot fit completely, including its border, from both the PNG and `markers`. Each omission produces a warning naming the reference and symbol. A visible polarity sign can therefore appear alone.
+
+For example, `--refs D1 --region=-6.2,2.8,-5.8,3.2 --padding 0` on the sample board selects D1 but excludes both pads. Remove `--region` to frame the footprint automatically or increase `--padding` to include nearby landmarks.
+
 ## Orientation evidence
 
 The renderer joins SMT pads and plated holes to PCB ports and source ports. Final pad positions already include placement transforms. It reads anode/cathode, A/K on diodes, and explicit positive/negative hints. Generic chips with more than two pads and U references use unique numeric pin 1. Check generic chip classifications against your parts list.

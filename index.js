@@ -239,8 +239,24 @@ export function renderPlacementImage(elements, options = {}) {
       )
     } else
       warnings.push(p.ref + ": label omitted; zoom in or select fewer refs")
+    const strokeWidth = Math.min(3, radius * 0.15)
+    const extent = radius + strokeWidth / 2
     marks.forEach(({ symbol, pad }, i) => {
       const [cx, cy] = points[i]
+      // Keep the PNG and the returned markers in sync, including the border.
+      if (
+        cx < extent ||
+        cy < extent ||
+        cx + extent > width ||
+        cy + extent > height
+      ) {
+        const outside = cx < 0 || cy < 0 || cx >= width || cy >= height
+        const reason = outside ? "center off-image" : "clipped by crop"
+        warnings.push(
+          `${p.ref}: ${symbol} marker omitted (${reason}), increase padding or expand the region`,
+        )
+        return
+      }
       markers.push({
         ref: p.ref,
         id: p.pcb_component_id,
@@ -252,7 +268,7 @@ export function renderPlacementImage(elements, options = {}) {
         cy,
       })
       badges.push(
-        `<circle cx="${cx}" cy="${cy}" r="${radius}" stroke="${ink}" stroke-width="${Math.min(3, radius * 0.15)}" fill="${yellow}"/>`,
+        `<circle cx="${cx}" cy="${cy}" r="${radius}" stroke="${ink}" stroke-width="${strokeWidth}" fill="${yellow}"/>`,
         text(cx, cy, symbol, 1.55 * radius, ink),
       )
     })

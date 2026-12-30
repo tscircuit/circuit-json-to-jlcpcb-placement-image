@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { renderPlacementImage as render } from "./index.js"
 const board = JSON.parse(readFileSync("examples/board.json"))
 test("numbered source ports resolve both diode directions, capacitor and pin 1", () => {
@@ -89,4 +89,87 @@ test("CLI crop is byte-identical to the API example", (t) => {
     "960",
   ])
   assert.deepEqual(readFileSync(out), readFileSync("examples/region.png"))
+})
+
+test("tiny crop keeps D1 selected and reports both off-image markers via API and CLI", (t) => {
+  const region = [-6.2, 2.8, -5.8, 3.2]
+  const options = { refs: ["D1"], region, padding: 0, width: 960 }
+  const { refs, markers, warnings, png } = render(board, options)
+  assert.deepEqual(refs, ["D1"])
+  assert.deepEqual(markers, [])
+  for (const sign of ["+", "−"]) {
+    assert.ok(
+      warnings.some((w) =>
+        w.includes("D1: " + sign + " marker omitted (center off-image)"),
+      ),
+    )
+  }
+  const dir = mkdtempSync(join(tmpdir(), "placement-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const out = join(dir, "tiny.png")
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    [
+      "cli.js",
+      "examples/board.json",
+      out,
+      "--refs",
+      "D1",
+      "--region=" + region.join(","),
+      "--padding",
+      "0",
+      "--width",
+      "960",
+    ],
+    { encoding: "utf8" },
+  )
+  assert.equal(status, 0)
+  assert.deepEqual(stderr.trim().split("\n"), warnings)
+  assert.deepEqual(readFileSync(out), png)
+  assert.equal(render(board, { ...options, padding: 3 }).markers.length, 2)
+})
+
+test("a clipped stroke suppresses only the affected badge in both PNG and metadata", () => {
+  // 100 px/mm places + at x=23. Its 22px radius fits but its 3px stroke crosses the edge.
+  const options = {
+    refs: ["D1"],
+    region: [-8.23, 1, 1.37, 5],
+    padding: 0,
+    width: 960,
+  }
+  const { markers, warnings } = render(board, options)
+  assert.deepEqual(
+    markers.map((m) => m.symbol),
+    ["−"],
+  )
+  assert.ok(
+    warnings.some((w) => w.includes("D1: + marker omitted (clipped by crop)")),
+  )
+  // With the same footprint and crop, move the + pad further out in a flat background.
+  const background = {
+    png: readFileSync("examples/top.png"),
+    side: "top",
+    bounds: [-15, -10, 15, 10],
+  }
+  const shifted = board.map((e) =>
+    e.pcb_smtpad_id === "pcb_smtpad_D11" ? { ...e, x: -10 } : e,
+  )
+  assert.deepEqual(
+    render(board, { ...options, background }).png,
+    render(shifted, { ...options, background }).png,
+  )
+})
+
+test("bottom pin 1 on the top crop edge is omitted", () => {
+  const { markers, warnings } = render(board, {
+    side: "bottom",
+    refs: ["U2"],
+    region: [-8, -3, 0, 1.5],
+    padding: 0,
+    width: 960,
+  })
+  assert.deepEqual(markers, [])
+  assert.ok(
+    warnings.some((w) => w.includes("U2: 1 marker omitted (clipped by crop)")),
+  )
 })
