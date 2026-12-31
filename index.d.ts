@@ -30,3 +30,12 @@ export function renderPlacementImage(
   warnings: string[]
   refs: string[]
 }
+
+export function renderPlacementImage3D(
+  elements: readonly { type: string }[],
+  options: Omit<PlacementOptions, "background"> &
+    (
+      | { glb: Uint8Array; loadModels?: never }
+      | { loadModels: true; glb?: never }
+    ),
+): Promise<ReturnType<typeof renderPlacementImage>>

@@ -1,42 +1,44 @@
 # circuit-json-to-jlcpcb-placement-image
 
-Create a placement-review PNG from one Circuit JSON board. Yellow circles mark the physical pads. For a diode **+** means anode and **−** means cathode, even when the anode is grounded. **1** identifies pin 1.
+Render a populated board from its real component meshes and Circuit JSON routing. An orthographic camera and a depth buffer project the assembly into a placement-review palette. Red dots identify pin 1. Red **+** and **−** mark the anode and cathode of a diode or the verified poles of a capacitor.
 
-![Two diodes, polarized capacitor and IC](examples/top.png)
+## Render a real assembly
 
-## Run locally
-
-Use Node 20 or newer. From this checkout, run
+Use Node 22 or newer. Run `npm ci` and `npm test` in this checkout.
 
 ```sh
-npm ci
-npm test
-node cli.js examples/board.json top.png
-node cli.js examples/board.json crop.png --region=-9,-4,-3,5 --refs D2
-node cli.js examples/board.json bottom.png --side bottom --refs U2
+# Offline with a matching circuit-json-to-gltf assembly
+node cli.js board.json review.png --glb board.glb --refs D1,U2 --padding 5
+
+# Resolve CAD from a trusted board's model URLs
+node cli.js board.json top.png --load-models --region=-20,-12,20,12 --width 2000
+
+# Inspect the other side with the same assembly
+node cli.js board.json bottom.png --glb board.glb --side bottom
 ```
 
-The installed binary is `placement-image`. Run `npm run examples` to rebuild the synthetic board and all three snapshots.
+The installed command is `placement-image`. Choose one input mode. Use a pinned local GLB for reproducible output. The assembly must use the circuit-json-to-gltf coordinate convention and include component IDs in node extras. `--load-models` allows network access to model URLs in your design. Only use it on trusted inputs. The renderer skips missing models and reports them. It never sends a placement to a manufacturer.
 
-| One selected reference in a region | Bottom viewed from below |
-| --- | --- |
-| ![Selected D2](examples/region.png) | ![Mirrored pin 1](examples/bottom.png) |
+Bodies and contacts come from CAD geometry. The board uses Circuit JSON traces, holes, vias and pads. Non-PCB assembly items such as a display mounted over the board are excluded. Material colors are simplified for review. Package outlines, lead widths and pin indicators can differ from a factory's part library. Check the actual placement file before approval.
 
 ## API
 
 ```js
 import { readFileSync, writeFileSync } from "node:fs"
-import { renderPlacementImage } from "circuit-json-to-jlcpcb-placement-image"
+import { renderPlacementImage3D } from "circuit-json-to-jlcpcb-placement-image"
 
-const circuit = JSON.parse(readFileSync("examples/board.json", "utf8"))
-const { png, markers, warnings } = renderPlacementImage(circuit, {
-  refs: ["D1", "D2"],
-  padding: 4,
+const circuit = JSON.parse(readFileSync("board.json", "utf8"))
+const { png, markers, warnings } = await renderPlacementImage3D(circuit, {
+  glb: readFileSync("board.glb"),
+  refs: ["D1", "U2"],
+  padding: 5,
   width: 1600,
 })
-writeFileSync("diodes.png", png)
+writeFileSync("review.png", png)
 console.log(markers, warnings)
 ```
+
+Use `loadModels: true` in place of `glb` to resolve CAD from the circuit. The synchronous `renderPlacementImage` function and explicit `--diagram` flag retain the older footprint diagram for compatibility.
 
 - Default to the whole top side. Specify `side: "bottom"` for a horizontal mirror. All inputs stay in board millimetres, with Y increasing upwards.
 - `region` uses `[xmin, ymin, xmax, ymax]`. It selects component centers before adding context padding (3 mm by default). With only `refs`, the crop fits the selected footprints. References are case sensitive and match every instance. Requested references missing from the selection raise an error.
@@ -53,7 +55,7 @@ For example, `--refs D1 --region=-6.2,2.8,-5.8,3.2 --padding 0` on the sample bo
 Use an optional JSON object mapping design references to factory references. For example, save `{"D1":"D11","U1":"U11"}` in `aliases.json` and run
 
 ```sh
-node cli.js examples/board.json labels.png --aliases aliases.json --refs D11,U11
+node cli.js board.json labels.png --glb board.glb --aliases aliases.json --refs D11,U11
 ```
 
 The API equivalent is `{ aliases: { D1: "D11", U1: "U11" }, refs: ["D11", "U11"] }`. A mapped name replaces its design name in selection, labels, warnings and returned references. Unmapped names stay unchanged. Orientation and `polarity` keys always use the **design** reference. Aliases are case sensitive. Each source must identify exactly one placed part on the selected side before cropping. Duplicate targets and targets matching another design name are rejected. Verify the mapping against your placement list before use.
@@ -68,14 +70,22 @@ For opaque numbered parts, supply a verified reference-to-pin mapping with `pola
 {"D1":{"plus":2,"minus":1}}
 ```
 
-This mapping takes precedence. Verify it against the package data and circuit connections. An ambiguous or missing pad suppresses the pair. Unmarked capacitors are treated as nonpolar. Ground alone, generic models and silkscreen cannot establish polarity.
+This mapping takes precedence. Verify it against the package data and circuit connections. An ambiguous or missing pad suppresses the pair. Bare pos/neg port aliases on simple capacitors are insufficient because they also occur on nonpolar parts. Supply verified pin numbers for polarized parts. Ground alone, generic models and silkscreen cannot establish polarity.
 
 ## Use an existing 3D view
 
-By default the offline renderer draws simplified shaded bodies, pads and board landmarks. For populated 3D imagery, supply a pre-rendered orthographic PNG for the same side and its exact visible board-coordinate bounds, including margins. For example, for a 1500 × 1000 top render spanning 30 × 20 mm centered on the origin, run
+For a calibrated overlay with the synchronous API, supply a pre-rendered orthographic PNG for the same side and its exact visible board-coordinate bounds, including margins. For example, for a 1500 × 1000 top render spanning 30 × 20 mm centered on the origin, run
 
 ```sh
 placement-image board.json review.png --background top3d.png --bounds=-15,-10,15,10 --refs U1
 ```
 
-The API equivalent is `background: { png: readFileSync("top3d.png"), bounds: [-15,-10,15,10], side: "top" }`. Bottom backgrounds must already show the view from below. Confirm alignment against known landmarks. Perspective images, rotated cameras, and uncalibrated screenshots are unsuitable. The tool checks aspect ratio and cannot verify the camera pose. It does not fetch CAD assets or submit anything to a manufacturer.
+The API equivalent is `background: { png: readFileSync("top3d.png"), bounds: [-15,-10,15,10], side: "top" }`. Bottom backgrounds must already show the view from below. Confirm alignment against known landmarks. Perspective images, rotated cameras, and uncalibrated screenshots are unsuitable. The tool checks aspect ratio and cannot verify the camera pose. This overlay mode does not fetch CAD assets.
+
+## Verify a board
+
+Use a local board with known pin coordinates to check the actual PNG, including the projected marker pixel and a byte comparison between CLI and API output. Pass the design reference, symbol (`1`, `+`, or `−`) and X/Y in millimetres. Append a pin mapping file when needed.
+
+```sh
+node verify-cad.js board.json board.glb U1 1 -2.3 5.1
+```

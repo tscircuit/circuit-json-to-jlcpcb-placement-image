@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
-import { renderPlacementImage } from "./index.js"
+import { renderPlacementImage, renderPlacementImage3D } from "./index.js"
 const usage =
-  "placement-image board.json out.png [--refs D1,U1] [--side top|bottom] [--region=xmin,ymin,xmax,ymax] [--padding mm] [--width pixels] [--aliases aliases.json] [--polarity pins.json] [--background render.png --bounds=xmin,ymin,xmax,ymax]"
+  "placement-image board.json out.png (--glb board.glb | --load-models | --background render.png --bounds=xmin,ymin,xmax,ymax | --diagram) [--refs D1,U1] [--side top|bottom] [--region=xmin,ymin,xmax,ymax] [--padding mm] [--width pixels] [--aliases aliases.json] [--polarity pins.json]"
 const json = (path) => JSON.parse(readFileSync(path, "utf8"))
 try {
   const string = { type: "string" }
   const { values: v, positionals } = parseArgs({
     allowPositionals: true,
     options: {
+      diagram: { type: "boolean" },
+      glb: string,
+      "load-models": { type: "boolean" },
       refs: string,
       region: string,
       padding: string,
@@ -26,10 +29,19 @@ try {
     console.log(usage)
     process.exit(0)
   }
-  if (positionals.length !== 2 || !!v.background !== !!v.bounds)
+  if (
+    [v.diagram, v.glb, v["load-models"], v.background].filter(Boolean)
+      .length !== 1 ||
+    positionals.length !== 2 ||
+    !!v.background !== !!v.bounds
+  )
     throw Error(usage)
   const [input, out] = positionals
-  const { png, warnings } = renderPlacementImage(json(input), {
+  const render =
+    v.glb || v["load-models"] ? renderPlacementImage3D : renderPlacementImage
+  const { png, warnings } = await render(json(input), {
+    glb: v.glb ? readFileSync(v.glb) : undefined,
+    loadModels: v["load-models"],
     refs: v.refs?.split(","),
     side: v.side,
     region: v.region?.split(",").map(Number),

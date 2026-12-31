@@ -80,6 +80,7 @@ test("CLI crop is byte-identical to the API example", (t) => {
   const out = join(dir, "out.png")
   execFileSync(process.execPath, [
     "cli.js",
+    "--diagram",
     "examples/board.json",
     out,
     "--region=-9,-4,-3,5",
@@ -111,6 +112,7 @@ test("tiny crop keeps D1 selected and reports both off-image markers via API and
     process.execPath,
     [
       "cli.js",
+      "--diagram",
       "examples/board.json",
       out,
       "--refs",
@@ -201,6 +203,7 @@ test("multi-pad D chip selects pin 1 and displays its factory label", (t) => {
   writeFileSync(map, JSON.stringify(aliases))
   execFileSync(process.execPath, [
     "cli.js",
+    "--diagram",
     input,
     out,
     "--aliases",

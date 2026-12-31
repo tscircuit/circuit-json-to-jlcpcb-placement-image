@@ -12,7 +12,9 @@
     "index.js",
     "index.d.ts",
     "cli.js",
-    "orientation.js"
+    "orientation.js",
+    "assembly.js",
+    "meshes.js"
   ],
   "engines": {
     "node": ">=20"
@@ -22,7 +24,11 @@
     "examples": "node examples/generate.js"
   },
   "dependencies": {
+    "@gltf-transform/core": "4.2.1",
     "@resvg/resvg-js": "2.6.2",
-    "dejavu-fonts-ttf": "2.37.3"
+    "@tscircuit/alphabet": "0.0.24",
+    "circuit-json-to-gltf": "0.0.169",
+    "dejavu-fonts-ttf": "2.37.3",
+    "pngjs": "7.0.0"
   }
 }

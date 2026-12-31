@@ -7,6 +7,11 @@ export function getParts(elements, side) {
   const sources = index("source_component"),
     ports = index("source_port"),
     pcbPorts = index("pcb_port")
+  const vias = new Set(
+    elements
+      .filter((e) => e.type === "source_manually_placed_via")
+      .map((e) => e.source_manually_placed_via_id),
+  )
   const pads = new Map()
   for (const p of elements) {
     if (
@@ -21,7 +26,11 @@ export function getParts(elements, side) {
   }
   return elements
     .filter(
-      (p) => p.type === "pcb_component" && p.layer === side && !p.do_not_place,
+      (p) =>
+        p.type === "pcb_component" &&
+        p.layer === side &&
+        !p.do_not_place &&
+        !vias.has(p.source_component_id),
     )
     .map((p) => {
       const source = sources.get(p.source_component_id),
@@ -34,7 +43,12 @@ export function getParts(elements, side) {
           const port = ports.get(pcbPorts.get(pad.pcb_port_id)?.source_port_id)
           const hints = [
             ...(pad.port_hints ?? []),
-            ...(port?.port_hints ?? []),
+            // Core adds pos/neg aliases even to nonpolar ceramic capacitors.
+            ...(port?.port_hints ?? []).filter(
+              (h) =>
+                source?.ftype !== "simple_capacitor" ||
+                !["pos", "neg"].includes(h.toLowerCase()),
+            ),
             port?.name,
             port?.pin_number,
           ]

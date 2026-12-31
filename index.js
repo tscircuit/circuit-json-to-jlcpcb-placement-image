@@ -1,3 +1,4 @@
+import { renderAssembly } from "./assembly.js"
 import { Resvg } from "@resvg/resvg-js"
 import { createRequire } from "node:module"
 import { getParts, resolve } from "./orientation.js"
@@ -49,7 +50,30 @@ function applyAliases(parts, aliases) {
   }))
 }
 
+export async function renderPlacementImage3D(elements, options = {}) {
+  const { glb, loadModels = false, background } = options
+  if (background || Boolean(glb) === Boolean(loadModels))
+    throw Error("Supply a GLB or enable loadModels")
+  const { readAssembly } = await import("./meshes.js")
+  let bytes = glb
+  if (loadModels) {
+    const { convertCircuitJsonToGltf } = await import("circuit-json-to-gltf")
+    bytes = new Uint8Array(
+      await convertCircuitJsonToGltf(elements, {
+        format: "glb",
+        showBoundingBoxes: false,
+        renderBoardTextures: false,
+      }),
+    )
+  }
+  return render(elements, options, await readAssembly(bytes))
+}
+
 export function renderPlacementImage(elements, options = {}) {
+  return render(elements, options)
+}
+
+function render(elements, options, models) {
   const {
     side = "top",
     refs,
@@ -103,6 +127,20 @@ export function renderPlacementImage(elements, options = {}) {
     throw Error("Adjust width or crop for image height")
   const X = (x) => (side === "top" ? x - left : right - x) + padding
   const project = ({ x, y }) => [X(x) * scale, (top - y + padding) * scale]
+  if (models)
+    return renderAssembly({
+      models,
+      elements,
+      board,
+      parts,
+      selected,
+      side,
+      project,
+      scale,
+      width,
+      height,
+      polarity,
+    })
   const rect = ([x, y], w, h, fill, r = 2, extra = "") =>
     `<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${extra}/>`
   const text = (x, y, s, size, color) =>
