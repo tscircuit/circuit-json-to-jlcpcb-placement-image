@@ -270,3 +270,95 @@ test("factory aliases do not change design-side polarity overrides", () => {
     ],
   )
 })
+
+test("same ID and center do not establish the orientation of an external GLB", async (t) => {
+  const { generatePlacementAssembly, renderPlacementImage3D } =
+    await import("./index.js")
+  const { NodeIO } = await import("@gltf-transform/core")
+  const elements = board.filter(
+    (e) =>
+      e.type === "pcb_board" ||
+      e.source_component_id === "source_component_D1" ||
+      e.pcb_component_id === "pcb_component_D1",
+  )
+  // An asymmetric end bevel makes a half-turn visible without network or vendor assets.
+  const obj = [
+    "v -1 -0.5 0",
+    "v 1 -0.5 0",
+    "v 1 0.5 0",
+    "v -0.5 0.5 0",
+    "v -1 0 0",
+    "f 1 2 3",
+    "f 1 3 4",
+    "f 1 4 5",
+  ].join("\n")
+  elements.push({
+    type: "cad_component",
+    cad_component_id: "cad_component_D1",
+    source_component_id: "source_component_D1",
+    pcb_component_id: "pcb_component_D1",
+    position: { x: -6, y: 3, z: 0.8 },
+    rotation: { x: 0, y: 0, z: 0 },
+    model_obj_url:
+      "data:text/plain;base64," + Buffer.from(obj).toString("base64"),
+  })
+  const pair = await generatePlacementAssembly(elements)
+  const io = new NodeIO()
+  const doc = await io.readBinary(pair.glb)
+  const node = doc
+    .getRoot()
+    .listNodes()
+    .find(
+      (n) => n.getExtras().tscircuit?.pcb_component_id === "pcb_component_D1",
+    )
+  node.setRotation([0, 1, 0, 0])
+  const flipped = await io.writeBinary(doc)
+  const options = { refs: ["D1"], width: 480 }
+  const paired = await renderPlacementImage3D(elements, { ...options, ...pair })
+  assert.deepEqual(paired.warnings, [])
+  const unbound = await renderPlacementImage3D(elements, {
+    ...options,
+    glb: flipped,
+  })
+  assert.match(
+    unbound.warnings[0],
+    /Unbound external GLB.*orientation unverified/,
+  )
+  assert.deepEqual(unbound.markers, paired.markers)
+  assert.ok(!paired.png.equals(unbound.png))
+  await assert.rejects(
+    renderPlacementImage3D(elements, { ...pair, glb: flipped }),
+    /GLB does not match/,
+  )
+  const changed = elements.map((e) =>
+    e.type === "pcb_component" ? { ...e, rotation: 180 } : e,
+  )
+  await assert.rejects(
+    renderPlacementImage3D(changed, pair),
+    /Circuit JSON does not match/,
+  )
+  const dir = mkdtempSync(join(tmpdir(), "placement-pair-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const input = join(dir, "board.json"),
+    glb = join(dir, "board.glb"),
+    output = join(dir, "out.png")
+  writeFileSync(input, JSON.stringify(elements))
+  const run = (...args) =>
+    spawnSync(
+      process.execPath,
+      ["cli.js", input, output, "--refs", "D1", "--width", "480", ...args],
+      { encoding: "utf8" },
+    )
+  const generated = run("--load-models", "--save-glb", glb)
+  assert.equal(generated.status, 0, generated.stderr)
+  const replay = () => run("--glb", glb, "--manifest", glb + ".json")
+  const matched = replay()
+  assert.equal(matched.status, 0, matched.stderr)
+  assert.deepEqual(readFileSync(output), paired.png)
+  writeFileSync(glb, flipped)
+  const rejected = replay()
+  assert.equal(rejected.status, 1)
+  assert.match(rejected.stderr, /GLB does not match/)
+  assert.deepEqual(readFileSync(output), paired.png)
+  assert.match(run("--glb", glb).stderr, /Unbound external GLB/)
+})

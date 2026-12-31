@@ -31,11 +31,18 @@ export function renderPlacementImage(
   refs: string[]
 }
 
+export interface AssemblyManifest {
+  circuitSha256: string
+  glbSha256: string
+}
+export function generatePlacementAssembly(
+  elements: readonly { type: string }[],
+): Promise<{ glb: Uint8Array; manifest: AssemblyManifest }>
 export function renderPlacementImage3D(
   elements: readonly { type: string }[],
   options: Omit<PlacementOptions, "background"> &
     (
-      | { glb: Uint8Array; loadModels?: never }
-      | { loadModels: true; glb?: never }
+      | { glb: Uint8Array; manifest?: AssemblyManifest; loadModels?: never }
+      | { loadModels: true; glb?: never; manifest?: never }
     ),
 ): Promise<ReturnType<typeof renderPlacementImage>>

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { renderAssembly } from "./assembly.js"
 import { Resvg } from "@resvg/resvg-js"
 import { createRequire } from "node:module"
@@ -50,23 +51,53 @@ function applyAliases(parts, aliases) {
   }))
 }
 
-export async function renderPlacementImage3D(elements, options = {}) {
-  const { glb, loadModels = false, background } = options
-  if (background || Boolean(glb) === Boolean(loadModels))
-    throw Error("Supply a GLB or enable loadModels")
-  const { readAssembly } = await import("./meshes.js")
-  let bytes = glb
-  if (loadModels) {
-    const { convertCircuitJsonToGltf } = await import("circuit-json-to-gltf")
-    bytes = new Uint8Array(
-      await convertCircuitJsonToGltf(elements, {
-        format: "glb",
-        showBoundingBoxes: false,
-        renderBoardTextures: false,
-      }),
-    )
+const digest = (value) => createHash("sha256").update(value).digest("hex")
+
+export async function generatePlacementAssembly(elements) {
+  // Capture the exact input before asynchronous model loading.
+  const json = JSON.stringify(elements)
+  const { convertCircuitJsonToGltf } = await import("circuit-json-to-gltf")
+  const glb = new Uint8Array(
+    await convertCircuitJsonToGltf(JSON.parse(json), {
+      format: "glb",
+      showBoundingBoxes: false,
+      renderBoardTextures: false,
+    }),
+  )
+  return {
+    glb,
+    manifest: { circuitSha256: digest(json), glbSha256: digest(glb) },
   }
-  return render(elements, options, await readAssembly(bytes))
+}
+
+export async function renderPlacementImage3D(elements, options = {}) {
+  const { glb, loadModels = false, background, manifest } = options
+  if (
+    background ||
+    Boolean(glb) === Boolean(loadModels) ||
+    (loadModels && manifest !== undefined)
+  )
+    throw Error("Supply a GLB with optional manifest or enable loadModels")
+  const assembly = loadModels
+    ? await generatePlacementAssembly(elements)
+    : { glb, manifest }
+  if (assembly.manifest !== undefined) {
+    if (assembly.manifest?.circuitSha256 !== digest(JSON.stringify(elements)))
+      throw Error(
+        "Circuit JSON does not match the assembly manifest. Regenerate the GLB.",
+      )
+    if (assembly.manifest.glbSha256 !== digest(assembly.glb))
+      throw Error(
+        "GLB does not match the assembly manifest. Regenerate the GLB.",
+      )
+  }
+  const { readAssembly } = await import("./meshes.js")
+  const result = render(elements, options, await readAssembly(assembly.glb))
+  if (assembly.manifest === undefined)
+    result.warnings.unshift(
+      "Unbound external GLB: revision and orientation unverified. Matching IDs and centers cannot detect a 180° rotation. Use --load-models or a matching generation manifest.",
+    )
+  return result
 }
 
 export function renderPlacementImage(elements, options = {}) {

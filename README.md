@@ -7,17 +7,17 @@ Render a populated board from its real component meshes and Circuit JSON routing
 Use Node 22 or newer. Run `npm ci` and `npm test` in this checkout.
 
 ```sh
-# Offline with a matching circuit-json-to-gltf assembly
-node cli.js board.json review.png --glb board.glb --refs D1,U2 --padding 5
+# Generate from this trusted board and save a new GLB and board.glb.json
+node cli.js board.json top.png --load-models --save-glb board.glb --region=-20,-12,20,12 --width 2000
 
-# Resolve CAD from a trusted board's model URLs
-node cli.js board.json top.png --load-models --region=-20,-12,20,12 --width 2000
-
-# Inspect the other side with the same assembly
-node cli.js board.json bottom.png --glb board.glb --side bottom
+# Reuse the pair offline
+node cli.js board.json review.png --glb board.glb --manifest board.glb.json --refs D1,U2 --padding 5
+node cli.js board.json bottom.png --glb board.glb --manifest board.glb.json --side bottom
 ```
 
 The installed command is `placement-image`. Choose one input mode. Use a pinned local GLB for reproducible output. The assembly must use the circuit-json-to-gltf coordinate convention and include component IDs in node extras. `--load-models` allows network access to model URLs in your design. Only use it on trusted inputs. The renderer skips missing models and reports them. It never sends a placement to a manufacturer.
+
+**Revision checks.** Prefer `--load-models` to generate geometry from the exact input. For offline reuse, pass the saved manifest explicitly. It records SHA-256 of the generated GLB bytes and of the parsed circuit serialized with `JSON.stringify` (key and array order matter). A mismatch stops rendering. Without a manifest, external GLBs produce a warning on stderr and in API warnings. A part rotated 180° can retain its ID, center and bounds. A matching manifest only establishes which files were generated together. It cannot validate the original CAD orientation, pad mapping or factory library.
 
 Bodies and contacts come from CAD geometry. The board uses Circuit JSON traces, holes, vias and pads. Non-PCB assembly items such as a display mounted over the board are excluded. Material colors are simplified for review. Package outlines, lead widths and pin indicators can differ from a factory's part library. Check the actual placement file before approval.
 
@@ -30,6 +30,7 @@ import { renderPlacementImage3D } from "circuit-json-to-jlcpcb-placement-image"
 const circuit = JSON.parse(readFileSync("board.json", "utf8"))
 const { png, markers, warnings } = await renderPlacementImage3D(circuit, {
   glb: readFileSync("board.glb"),
+  manifest: JSON.parse(readFileSync("board.glb.json", "utf8")),
   refs: ["D1", "U2"],
   padding: 5,
   width: 1600,
@@ -38,7 +39,7 @@ writeFileSync("review.png", png)
 console.log(markers, warnings)
 ```
 
-Use `loadModels: true` in place of `glb` to resolve CAD from the circuit. The synchronous `renderPlacementImage` function and explicit `--diagram` flag retain the older footprint diagram for compatibility.
+Use `loadModels: true` in place of both `glb` and `manifest` to resolve CAD directly. To cache a pair in code, call `const { glb, manifest } = await generatePlacementAssembly(circuit)` from this package. The synchronous `renderPlacementImage` function and explicit `--diagram` flag retain the older footprint diagram for compatibility.
 
 - Default to the whole top side. Specify `side: "bottom"` for a horizontal mirror. All inputs stay in board millimetres, with Y increasing upwards.
 - `region` uses `[xmin, ymin, xmax, ymax]`. It selects component centers before adding context padding (3 mm by default). With only `refs`, the crop fits the selected footprints. References are case sensitive and match every instance. Requested references missing from the selection raise an error.
