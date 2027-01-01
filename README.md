@@ -2,6 +2,24 @@
 
 Render a populated board from its real component meshes and Circuit JSON routing. An orthographic camera and a depth buffer project the assembly into a placement-review palette. Red dots identify pin 1. Red **+** and **−** mark the anode and cathode of a diode or the verified poles of a capacitor.
 
+## Known-board snapshots
+
+These PNGs come from the board data and 3D component meshes. The lead finish uses solid color bands for the solder land, exposed foot, bend and shadow. The red marks use the design pad coordinates.
+
+### AG32 · DPCESD
+
+![AG32 top side around DPCESD, with the anode on the right](snapshots/AG32-DPCESD.png)
+
+### AG32 · DCAMESD
+
+![AG32 top side around DCAMESD, with the anode on the left](snapshots/AG32-DCAMESD.png)
+
+### Panel6 · D101 and D201
+
+![Panel6 top side showing pin 1 on both protection arrays](snapshots/Panel6-D101-D201.png)
+
+Run `npm run examples` to fetch the pinned [AG32 0.2.0](https://tscircuit.com/seveibar/ch-usb-pd-motherboard?version=0.2.0) release and [Panel6 design](https://github.com/tscircuit/basic-usbc-devices/blob/169c1ef5076e1d2269220dd1ad1a80ce487ad36f/output/panel6.circuit.json), load Panel6 CAD and compare every rendered pixel. Use `npm run examples -- --update` to intentionally replace the snapshots. For offline comparison, set `PLACEMENT_INPUTS` to a directory containing the pinned `ag.json`, `ag.glb`, `panel6.json`, `panel6.glb` and `panel6.glb.json`. The AG32 release GLB has no generation manifest, so the renderer warns even though the example pins both download hashes. Panel6 resolves its model URLs at generation time. Changes to upstream models may change the result.
+
 ## Render a real assembly
 
 Use Node 22 or newer. Run `npm ci` and `npm test` in this checkout.

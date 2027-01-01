@@ -177,8 +177,6 @@ function render(elements, options, models) {
   const text = (x, y, s, size, color) =>
     `<text x="${x}" y="${y + size * 0.35}" font-size="${size}" fill="${color}" text-anchor="middle">${escape(s)}</text>`
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" font-family="DejaVu Sans" font-weight="bold">
- <defs><linearGradient id="body" x2="0" y2="1"><stop stop-color="#474f59"/><stop offset=".15" stop-color="#2b3036"/><stop offset=".93" stop-color="#181e24"/><stop offset="1" stop-color="#080e12"/></linearGradient>
- <linearGradient id="metal"><stop stop-color="#969788"/><stop offset=".45" stop-color="#f2edda"/><stop offset="1" stop-color="#acafa7"/></linearGradient></defs>
  <rect width="100%" height="100%" fill="#101a23"/>`
   if (background) {
     const [l, b, r, t] = valid(background.bounds)
@@ -233,7 +231,7 @@ function render(elements, options, models) {
             xy,
             w,
             h,
-            "url(#metal)",
+            "#c3c3c3",
             p.shape === "circle" ||
               p.type === "pcb_hole" ||
               p.type === "pcb_via"
@@ -253,13 +251,7 @@ function render(elements, options, models) {
         bh = h * (h > w * 1.3 ? 0.66 : 0.81)
       svg +=
         rect([x + 2, y + 3], bw, bh, "#092b25", 4) +
-        rect(
-          [x, y],
-          bw,
-          bh,
-          p.kind === "simple_capacitor" ? "#c29760" : "url(#body)",
-          4,
-        )
+        rect([x, y], bw, bh, "#141414", 4)
     }
   }
   const warnings = [],

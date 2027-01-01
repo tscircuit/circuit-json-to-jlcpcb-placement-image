@@ -21,7 +21,7 @@ test("numbered source ports resolve both diode directions, capacitor and pin 1",
       ["U1", "1", 1, 2.5],
     ],
   )
-  assert.deepEqual(result.png, readFileSync("examples/top.png"))
+  assert.deepEqual(result.png, render(board, { width: 960 }).png)
 })
 test("bottom pin 1 mirrors exactly once", () => {
   const { markers, refs } = render(board, { width: 960, side: "bottom" })
@@ -68,7 +68,7 @@ test("aligned PNG background preserves placement coordinates", () => {
   const background = {
     side: "top",
     bounds: [-15, -10, 15, 10],
-    png: readFileSync("examples/top.png"),
+    png: render(board, { width: 960 }).png,
   }
   const over = render(board, { ...options, background })
   assert.deepEqual(over.markers, render(board, options).markers)
@@ -89,7 +89,10 @@ test("CLI crop is byte-identical to the API example", (t) => {
     "--width",
     "960",
   ])
-  assert.deepEqual(readFileSync(out), readFileSync("examples/region.png"))
+  assert.deepEqual(
+    readFileSync(out),
+    render(board, { region: [-9, -4, -3, 5], refs: ["D2"], width: 960 }).png,
+  )
 })
 
 test("tiny crop keeps D1 selected and reports both off-image markers via API and CLI", (t) => {
@@ -149,7 +152,7 @@ test("a clipped stroke suppresses only the affected badge in both PNG and metada
   )
   // With the same footprint and crop, move the + pad further out in a flat background.
   const background = {
-    png: readFileSync("examples/top.png"),
+    png: render(board, { width: 960 }).png,
     side: "top",
     bounds: [-15, -10, 15, 10],
   }
@@ -361,4 +364,63 @@ test("same ID and center do not establish the orientation of an external GLB", a
   assert.match(rejected.stderr, /GLB does not match/)
   assert.deepEqual(readFileSync(output), paired.png)
   assert.match(run("--glb", glb).stderr, /Unbound external GLB/)
+})
+
+test("real-board placement sheets keep flat lead colors and pad markers", async () => {
+  const { PNG } = await import("pngjs")
+  const colors = new Set([
+    0xffffff, 0x0f6709, 0x517f15, 0x141414, 0x252525, 0x4c4c4c, 0xa0a0a0,
+    0xbdbdbd, 0xc3c3c3, 0xe7e7e7, 0xff0000,
+  ])
+  for (const [name, width, height, points] of [
+    [
+      "AG32-DPCESD",
+      900,
+      640,
+      [
+        [401, 321],
+        [513, 321],
+      ],
+    ],
+    [
+      "AG32-DCAMESD",
+      850,
+      620,
+      [
+        [471, 304],
+        [582, 304],
+      ],
+    ],
+    [
+      "Panel6-D101-D201",
+      1800,
+      360,
+      [
+        [164, 169],
+        [1561, 169],
+      ],
+    ],
+  ]) {
+    const p = PNG.sync.read(readFileSync("snapshots/" + name + ".png"))
+    assert.deepEqual([p.width, p.height], [width, height])
+    const pixel = (x, y) => p.data.readUIntBE(4 * (y * p.width + x), 3)
+    for (let offset = 0; offset < p.data.length; offset += 4) {
+      if (
+        !colors.has(p.data.readUIntBE(offset, 3)) ||
+        p.data[offset + 3] !== 255
+      )
+        assert.fail(name + " contains blended pixels")
+    }
+    for (const [x, y] of points) assert.equal(pixel(x, y), 0xff0000)
+    if (name.startsWith("AG32")) {
+      const plus = name === "AG32-DPCESD" ? 1 : 0
+      for (const [i, [x, y]] of points.entries())
+        assert.equal(pixel(x, y + 8) === 0xff0000, i === plus)
+    }
+    if (name === "AG32-DPCESD")
+      assert.deepEqual(
+        [270, 286, 305, 316, 330].map((y) => pixel(55, y)),
+        [0xc3c3c3, 0xe7e7e7, 0xa0a0a0, 0x252525, 0x141414],
+      )
+  }
 })

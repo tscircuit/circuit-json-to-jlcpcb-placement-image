@@ -121,8 +121,6 @@ export function renderMeshes({
             c = points[indices?.[i + 2] ?? i + 2]
           const top = Math.max(a[2], b[2], c[2])
           const low = top < bounds[4] - 0.3
-          const sloped =
-            Math.max(a[2], b[2], c[2]) - Math.min(a[2], b[2], c[2]) > 0.015
           // Flatten model artwork (including generic polarity stripes) into the
           // placement palette. Low faces of single-material ICs expose the leads.
           const contact =
@@ -137,17 +135,7 @@ export function renderMeshes({
             a,
             b,
             c,
-            passive
-              ? metal
-                ? 76
-                : 20
-              : contact
-                ? sloped
-                  ? 160
-                  : 231
-                : sloped
-                  ? 37
-                  : 20,
+            passive ? (metal ? 76 : 20) : contact ? 231 : 20,
           )
         }
       }
